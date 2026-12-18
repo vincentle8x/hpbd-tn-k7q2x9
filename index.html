@@ -17,7 +17,7 @@ canvas{display:block;width:100%;height:100%}
 #again{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;border:0;border-radius:24px;padding:12px 26px;font:inherit;font-size:16px;color:#7a2e4a;background:#ffe3ec;box-shadow:0 4px 16px rgba(0,0,0,.3)}
 #again.on{display:block}
 #load{position:fixed;inset:0;display:grid;place-items:center;color:#f6c6d6;font-size:15px;opacity:.8}
-#wish{position:fixed;left:50%;top:18%;transform:translateX(-50%);width:84%;text-align:center;font-size:21px;color:#ffe9c4;text-shadow:0 2px 14px rgba(255,170,90,.6);opacity:0;transition:opacity 1s;pointer-events:none}
+#wish{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translateX(-50%);width:84%;text-align:center;font-size:21px;color:#ffe9c4;text-shadow:0 2px 14px rgba(255,170,90,.6);opacity:0;transition:opacity 1s;pointer-events:none}
 #wish.on{opacity:1}
 #blow{position:fixed;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%) scale(.8);opacity:0;pointer-events:none;border:0;border-radius:26px;padding:13px 30px;font:inherit;font-size:17px;color:#7a2e4a;background:linear-gradient(#fff1d6,#ffd3e0);box-shadow:0 4px 22px rgba(255,180,120,.45);transition:opacity .4s,transform .4s cubic-bezier(.3,1.6,.5,1)}
 #blow.on{opacity:1;pointer-events:auto;transform:translateX(-50%) scale(1)}
@@ -26,6 +26,9 @@ canvas{display:block;width:100%;height:100%}
 #wind i{display:block;height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#ffe2a6,#ff9fbd)}
 #hint{position:fixed;left:50%;bottom:calc(52px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:14px;color:#f7d9e3;opacity:0;transition:opacity .5s;white-space:nowrap;pointer-events:none}
 #hint.on{opacity:.9}
+#snd{position:fixed;right:calc(14px + env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top));width:42px;height:42px;border:0;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center;padding:0;z-index:5;-webkit-tap-highlight-color:transparent}
+#snd svg{width:22px;height:22px;fill:none;stroke:#ffe3ec;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#snd .x{display:none}#snd.off .w{display:none}#snd.off .x{display:inline}
 </style>
 </head>
 <body>
@@ -36,6 +39,7 @@ canvas{display:block;width:100%;height:100%}
 <button id="blow">Thổi nến</button>
 <div id="wind"><i></i></div>
 <div id="hint"></div>
+<button id="snd" aria-label="Bật tắt nhạc"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#ffe3ec"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
 <button id="again" onclick="location.reload()">Thử lại</button>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
@@ -49,6 +53,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 
 // ---------- cài đặt chung ----------
 const BW = 1.6, BH = 1.3;            // thân hộp
@@ -166,10 +172,10 @@ const goldBand = gold.clone(); goldBand.side = THREE.FrontSide;
 // ---------- sàn, bóng ----------
 const fadeTex = canvasTex(512, (g, s) => {
   const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-  gr.addColorStop(0, 'rgba(58,38,52,1)'); gr.addColorStop(0.07, 'rgba(38,24,35,1)'); gr.addColorStop(0.16, 'rgba(20,11,20,1)'); gr.addColorStop(1, 'rgba(20,11,20,1)');
+  gr.addColorStop(0, 'rgba(58,38,52,1)'); gr.addColorStop(0.0105, 'rgba(38,24,35,1)'); gr.addColorStop(0.024, 'rgba(20,11,20,1)'); gr.addColorStop(1, 'rgba(20,11,20,1)');
   g.fillStyle = gr; g.fillRect(0, 0, s, s);
 });
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ map: fadeTex, transparent: true, depthWrite: false }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ map: fadeTex, transparent: true, depthWrite: false }));
 floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001; scene.add(floor);
 // ---------- hộp ----------
 const box = new THREE.Group(); scene.add(box);         // xoay ngang
@@ -562,12 +568,12 @@ const cakeShadow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.M
 cakeShadow.rotation.x = -Math.PI / 2; cakeShadow.position.y = 0.004; scene.add(cakeShadow);
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 function updateCake(t) {
-  const k = t - popAt; if (k < 0.5) return;
+  const k = t - popAt - 0.5; if (k < 0.5) return;
   cake.visible = true;
   const rise = ease((k - 0.5) / 1.1), slide = ease((k - 1.4) / 1.0), fall = (k - 3.0) / 0.7;
   let y, sc = 0.25 + 0.75 * rise, sy = 1;
-  if (fall < 0) y = 0.5 + rise * 1.25 + Math.sin(k * 2.4) * 0.05 * rise;
-  else if (fall < 1) y = (0.5 + 1.25) * (1 - fall * fall);
+  if (fall < 0) y = 0.5 + rise * 0.85 + Math.sin(k * 2.4) * 0.05 * rise;
+  else if (fall < 1) y = (0.5 + 0.85) * (1 - fall * fall);
   else { y = 0; const b = k - 3.7; if (b < 0.5) { sy = 1 - 0.12 * Math.sin(b / 0.5 * Math.PI) * Math.exp(-b * 2); } }
   cake.position.y = Math.max(0, y); cake.scale.set(sc * (1 + (1 - sy) * 0.5), sc * sy, sc * (1 + (1 - sy) * 0.5));
   cakeIn.rotation.y = (1 - ease((k - 0.5) / 3.4)) * Math.PI * 3 + 0.15;
@@ -630,11 +636,11 @@ function updateSmoke(dt, t) {
 }
 // trạng thái
 const $ = id => document.getElementById(id);
-let cphase = 'none', cT = 0, wind = 0, holding = false, micLevel = 0, analyser = null, abuf = null, lastLit = NF, calmT = 0, doneT = 0, dark = 0;
+let micStream = null; let cphase = 'none', cT = 0, wind = 0, holding = false, micLevel = 0, analyser = null, abuf = null, lastLit = NF, calmT = 0, doneT = 0, dark = 0;
 $('blow').onclick = async () => {
   $('blow').classList.remove('on'); $('wish').classList.remove('on'); cphase = 'blow'; $('wind').classList.add('on');
   try {
-    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const st = micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
     analyser = ac.createAnalyser(); analyser.fftSize = 1024; ac.createMediaStreamSource(st).connect(analyser); abuf = new Float32Array(analyser.fftSize);
     say('Thổi vào micro nha!');
@@ -646,7 +652,7 @@ addEventListener('pointerup', () => holding = false); addEventListener('pointerc
 function updateCandles(dt, t) {
   fMat.uniforms.t.value = t;
   const k = t - popAt;
-  if (cphase === 'none' && k > 4.7) { cphase = 'light'; cT = 0; }
+  if (cphase === 'none' && k > 5.2) { cphase = 'light'; cT = 0; }
   if (cphase === 'none') return;
   cT += dt;
   if (cphase === 'light') {
@@ -684,10 +690,144 @@ function updateCandles(dt, t) {
     if (lit < lastLit) { lastLit = lit; calmT = 0; }
     calmT = wind < 0.1 ? calmT + dt : 0;
     if (lit > 0 && lit < NF && calmT > 1.2) say('Cố lên, còn ' + lit + ' ngọn nữa!');
-    if (lit === 0) { cphase = 'done'; doneT = 0; $('wind').classList.remove('on'); $('hint').classList.remove('on'); }
+    if (lit === 0) { cphase = 'done'; doneT = 0; if (micStream) micStream.getTracks().forEach(k => k.stop()); $('wind').classList.remove('on'); $('hint').classList.remove('on'); }
   }
-  if (cphase === 'done') { doneT += dt; if (doneT > 0.6) { dark = Math.max(0, dark - dt * 1.2); if (doneT > 1.6) $('again').classList.add('on'); } }
+  if (cphase === 'done') { doneT += dt; if (doneT > 0.6 && celebrateAt < 0) celebrate(t); if (doneT > 0.6) { dark = Math.max(0, dark - dt * 1.2); if (doneT > 4) $('again').classList.add('on'); } }
   key.intensity *= 1 - 0.9 * dark; hemi.intensity *= 1 - 0.8 * dark; renderer.toneMappingExposure -= 0.08 * dark;
+}
+
+
+// ---------- bóng bay ----------
+const balloons = []; const bGroup = new THREE.Group(); scene.add(bGroup);
+const strMat = new THREE.LineBasicMaterial({ color: '#f3d9e2', transparent: true, opacity: 0.55 });
+function addString(obj, len) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3));
+  const l = new THREE.Line(g, strMat); l.frustumCulled = false; scene.add(l); obj.userData.str = l; obj.userData.len = len;
+}
+function foil(col) { return new THREE.MeshPhysicalMaterial({ color: col, metalness: 0.85, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, normalMap: glitterN, normalScale: new THREE.Vector2(0.12, 0.12), envMapIntensity: 1.2 }); }
+function mkBalloon(obj, home, delay, phase) {
+  obj.visible = false; bGroup.add(obj); balloons.push({ o: obj, home, delay, ph: phase, bounce: 0 }); addString(obj, 1.1 + Math.random() * .4);
+}
+// chữ bóng foil phồng: dựng từ trường khoảng cách của nét chữ
+function pillowWord(font, txt, col) {
+  const PX = 150, PAD = 30, R = 10;                   // cỡ chữ (px), lề, độ nở viền
+  const shapes = []; let ox = 0; const fs = PX / font.data.resolution;
+  for (const ch of txt) { font.generateShapes(ch, PX).forEach(sh => { sh.curves.forEach(c => ['v0','v1','v2','v3'].forEach(k => c[k] && (c[k].x += ox)));
+      sh.holes.forEach(hp => hp.curves.forEach(c => ['v0','v1','v2','v3'].forEach(k => c[k] && (c[k].x += ox)))); shapes.push(sh); });
+    ox += font.data.glyphs[ch].ha * fs + 22; }
+  const bb = new THREE.Box2(); shapes.forEach(sh => sh.extractPoints(12).shape.forEach(p => bb.expandByPoint(p)));
+  const Wc = Math.ceil(bb.max.x - bb.min.x + PAD * 2), Hc = Math.ceil(bb.max.y - bb.min.y + PAD * 2);
+  const cv2 = document.createElement('canvas'); cv2.width = Wc; cv2.height = Hc; const g = cv2.getContext('2d');
+  g.fillStyle = '#fff';
+  shapes.forEach(sh => { const e = sh.extractPoints(16); g.beginPath();
+    const tr = p => [p.x - bb.min.x + PAD, Hc - (p.y - bb.min.y + PAD)];
+    [e.shape, ...e.holes].forEach(pts => pts.forEach((p, i) => { const [x, y] = tr(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }));
+    g.fill('evenodd'); });
+  const img = g.getImageData(0, 0, Wc, Hc).data, N = Wc * Hc;
+  const inside = new Uint8Array(N); for (let i = 0; i < N; i++) inside[i] = img[i * 4] > 127;
+  const dt = (src) => { // khoảng cách gần đúng (chamfer 2 lượt)
+    const d = new Float32Array(N); for (let i = 0; i < N; i++) d[i] = src[i] ? 1e6 : 0;
+    const A = 1, B = 1.4142;
+    for (let y = 0; y < Hc; y++) for (let x = 0; x < Wc; x++) { const i = y * Wc + x; if (!d[i]) continue; let v = d[i];
+      if (x > 0) v = Math.min(v, d[i - 1] + A); if (y > 0) { v = Math.min(v, d[i - Wc] + A); if (x > 0) v = Math.min(v, d[i - Wc - 1] + B); if (x < Wc - 1) v = Math.min(v, d[i - Wc + 1] + B); } d[i] = v; }
+    for (let y = Hc - 1; y >= 0; y--) for (let x = Wc - 1; x >= 0; x--) { const i = y * Wc + x; if (!d[i]) continue; let v = d[i];
+      if (x < Wc - 1) v = Math.min(v, d[i + 1] + A); if (y < Hc - 1) { v = Math.min(v, d[i + Wc] + A); if (x < Wc - 1) v = Math.min(v, d[i + Wc + 1] + B); if (x > 0) v = Math.min(v, d[i + Wc - 1] + B); } d[i] = v; }
+    return d; };
+  const outside = new Uint8Array(N); for (let i = 0; i < N; i++) outside[i] = !inside[i];
+  const dIn = dt(inside), dOut = dt(outside);
+  // khoảng cách tới biên mới (chữ nở thêm R px, góc tự bo tròn)
+  let sd = new Float32Array(N); for (let i = 0; i < N; i++) sd[i] = inside[i] ? dIn[i] + R : R - dOut[i];
+  const blur = a => { const o = new Float32Array(N); for (let y = 1; y < Hc - 1; y++) for (let x = 1; x < Wc - 1; x++) { const i = y * Wc + x;
+    o[i] = (a[i] * 4 + a[i - 1] + a[i + 1] + a[i - Wc] + a[i + Wc]) / 8; } return o; };
+  sd = blur(blur(sd));
+  let mx = 0; for (let i = 0; i < N; i++) mx = Math.max(mx, sd[i]);
+  const STEP = 3, gw = Math.floor((Wc - 1) / STEP) + 1, gh = Math.floor((Hc - 1) / STEP) + 1;
+  const S = 1 / PX * 0.5;                              // px -> đơn vị cảnh
+  const HZ = mx * S * 0.95;                            // độ phồng tối đa
+  const pos = [], idx = [], map = new Int32Array(gw * gh * 2).fill(-1);
+  const hAt = (x, y) => { const v = sd[Math.min(Hc - 1, y) * Wc + Math.min(Wc - 1, x)]; if (v <= 0) return -1;
+    const k = Math.min(1, v / mx); let h = Math.sqrt(1 - (1 - k) * (1 - k)) * HZ;
+    h += (Math.sin(x * 0.13 + y * 0.05 + Math.sin(y * 0.04) * 3) * 0.0009 + Math.sin(y * 0.19 - x * 0.03 + Math.sin(x * 0.05) * 2) * 0.0007) * k;   // nếp nhăn foil
+    return h; };
+  for (let side = 0; side < 2; side++) for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const x = gx * STEP, y = gy * STEP, h = hAt(x, y); if (h < 0) continue;
+    map[(side * gh + gy) * gw + gx] = pos.length / 3;
+    pos.push((x - Wc / 2) * S, (Hc / 2 - y) * S, side ? -h : h);
+  }
+  for (let side = 0; side < 2; side++) for (let gy = 0; gy < gh - 1; gy++) for (let gx = 0; gx < gw - 1; gx++) {
+    const o = side * gh * gw, a0 = map[o + gy * gw + gx], b0 = map[o + gy * gw + gx + 1], c0 = map[o + (gy + 1) * gw + gx], d0 = map[o + (gy + 1) * gw + gx + 1];
+    const tri = (p, q, r) => { if (p < 0 || q < 0 || r < 0) return; side ? idx.push(p, r, q) : idx.push(p, q, r); };
+    if (a0 >= 0 && d0 >= 0) { tri(a0, c0, d0); tri(a0, d0, b0); } else { tri(a0, c0, b0); tri(b0, c0, d0); }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: col, metalness: 0.95, roughness: 0.17, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 1.35, side: THREE.DoubleSide }));
+  m.userData.bottom = -Hc / 2 * S + PAD * S * 0.9; m.userData.hw = Wc / 2 * S;
+  return m;
+}
+(font => {
+  mkBalloon(pillowWord(font, 'NHI', '#ffa8c8'), V(-0.48, 2.62, 0.2), 0.05, 0);
+  mkBalloon(pillowWord(font, '23', '#ffc768'), V(0.98, 2.46, 0.25), 0.18, 1.7);
+})(new FontLoader().parse({"cssFontWeight":"bold","ascender":1216,"underlinePosition":-100,"cssFontStyle":"normal","boundingBox":{"yMin":-333,"xMin":-162,"yMax":1216,"xMax":1681},"resolution":1000,"original_font_information":{"postscript_name":"Helvetiker-Bold","version_string":"Version 1.00 2004 initial release","vendor_url":"http://www.magenta.gr","full_font_name":"Helvetiker Bold","font_family_name":"Helvetiker","copyright":"Copyright (c) Magenta ltd, 2004.","description":"","trademark":"","designer":"","designer_url":"","unique_font_identifier":"Magenta ltd:Helvetiker Bold:22-10-104","license_url":"http://www.ellak.gr/fonts/MgOpen/license.html","license_description":"Copyright (c) 2004 by MAGENTA Ltd. All Rights Reserved.\r\n\r\nPermission is hereby granted, free of charge, to any person obtaining a copy of the fonts accompanying this license (\"Fonts\") and associated documentation files (the \"Font Software\"), to reproduce and distribute the Font Software, including without limitation the rights to use, copy, merge, publish, distribute, and/or sell copies of the Font Software, and to permit persons to whom the Font Software is furnished to do so, subject to the following conditions: \r\n\r\nThe above copyright and this permission notice shall be included in all copies of one or more of the Font Software typefaces.\r\n\r\nThe Font Software may be modified, altered, or added to, and in particular the designs of glyphs or characters in the Fonts may be modified and additional glyphs or characters may be added to the Fonts, only if the fonts are renamed to names not containing the word \"MgOpen\", or if the modifications are accepted for inclusion in the Font Software itself by the each appointed Administrator.\r\n\r\nThis License becomes null and void to the extent applicable to Fonts or Font Software that has been modified and is distributed under the \"MgOpen\" name.\r\n\r\nThe Font Software may be sold as part of a larger software package but no copy of one or more of the Font Software typefaces may be sold by itself. \r\n\r\nTHE FONT SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL MAGENTA OR PERSONS OR BODIES IN CHARGE OF ADMINISTRATION AND MAINTENANCE OF THE FONT SOFTWARE BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.","manufacturer_name":"Magenta ltd","font_sub_family_name":"Bold"},"descender":-334,"familyName":"Helvetiker","lineHeight":1549,"underlineThickness":50,"glyphs":{"N":{"x_min":0,"x_max":833,"ha":949,"o":"m 833 0 l 617 0 l 206 695 l 206 0 l 0 0 l 0 1013 l 216 1013 l 629 315 l 629 1013 l 833 1013 l 833 0 "},"H":{"x_min":0,"x_max":838,"ha":953,"o":"m 838 0 l 628 0 l 628 450 l 210 450 l 210 0 l 0 0 l 0 1013 l 210 1013 l 210 635 l 628 635 l 628 1013 l 838 1013 l 838 0 "},"I":{"x_min":41,"x_max":249,"ha":365,"o":"m 249 0 l 41 0 l 41 1013 l 249 1013 l 249 0 "},"2":{"x_min":64,"x_max":764,"ha":828,"o":"m 764 685 q 675 452 764 541 q 484 325 637 415 q 307 168 357 250 l 754 168 l 754 0 l 64 0 q 193 301 64 175 q 433 480 202 311 q 564 673 564 576 q 519 780 564 737 q 416 824 475 824 q 318 780 358 824 q 262 633 270 730 l 80 633 q 184 903 80 807 q 415 988 276 988 q 654 907 552 988 q 764 685 764 819 "},"3":{"x_min":61,"x_max":767,"ha":828,"o":"m 767 290 q 653 51 767 143 q 402 -32 548 -32 q 168 48 262 -32 q 61 300 61 140 l 250 300 q 298 173 250 219 q 405 132 343 132 q 514 169 471 132 q 563 282 563 211 q 491 405 563 369 q 343 432 439 432 l 343 568 q 472 592 425 568 q 534 701 534 626 q 493 793 534 758 q 398 829 453 829 q 306 789 344 829 q 268 669 268 749 l 80 669 q 182 909 80 823 q 410 986 274 986 q 633 916 540 986 q 735 719 735 840 q 703 608 735 656 q 615 522 672 561 q 727 427 687 486 q 767 290 767 369 "}}}));
+[['#ffc2d6', -1.45, 2.0, -0.9], ['#fff1dc', 1.75, 1.9, -1.1], ['#ffcf78', 0.25, 3.45, -1.6], ['#ff9cc0', 2.0, 3.1, -2.0], ['#fff1dc', -1.7, 3.2, -1.9]].forEach((b, i) => {
+  const g = new THREE.Group();
+  const sph = new THREE.Mesh(new THREE.SphereGeometry(0.3, 32, 24), new THREE.MeshPhysicalMaterial({ color: b[0], roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, sheen: 0.3 }));
+  sph.scale.y = 1.16; g.add(sph);
+  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.07, 12), sph.material); knot.position.y = -0.37; g.add(knot);
+  g.userData.bottom = -0.4; mkBalloon(g, V(b[1], b[2], b[3]), 0.15 + i * 0.07, i * 1.3);
+});
+let celebrateAt = -1;
+function updateBalloons(t, dt) {
+  const k = t - popAt;
+  balloons.forEach(b => {
+    if (k < b.delay) return;
+    if (!b.o.visible) { b.o.visible = true; b.p = V(box.position.x + (Math.random() - .5) * .3, BH + 0.1, 0); b.v = V((Math.random() - .5) * 1.2, 3.2, 0); b.th = (Math.random() - .5) * 0.6; b.w = 0; b.sc = 0.25; }
+    // gió nhẹ đổi hướng chậm
+    const wx = Math.sin(t * 0.37 + b.ph) * 0.09 + Math.sin(t * 0.91 + b.ph * 2) * 0.04, wy = Math.sin(t * 0.53 + b.ph * 1.3) * 0.06;
+    const tgt = V(b.home.x + wx, b.home.y + wy, b.home.z);
+    const acc = tgt.clone().sub(b.p).multiplyScalar(5.5).addScaledVector(b.v, -2.1);
+    b.v.addScaledVector(acc, dt); b.p.addScaledVector(b.v, dt);
+    // con lắc quanh đầu dây: nghiêng ngược chiều trôi ngang
+    const thA = -b.th * 9 - b.w * 1.6 - b.v.x * 1.8 + Math.sin(t * 1.3 + b.ph) * 0.35;
+    b.w += thA * dt; b.th += b.w * dt;
+    b.sc += (1 - b.sc) * (1 - Math.exp(-4 * dt));
+    b.o.position.copy(b.p); b.o.scale.setScalar(b.sc);
+    b.o.rotation.set(Math.sin(t * 0.7 + b.ph) * 0.06, Math.sin(t * 0.45 + b.ph) * 0.32, b.th);
+    b.o.updateMatrixWorld();
+    const s = b.o.userData.str, P = s.geometry.attributes.position, top = V(0, b.o.userData.bottom, 0).applyMatrix4(b.o.matrixWorld);
+    const L = b.o.userData.len * b.sc;
+    for (let i = 0; i < 12; i++) { const f = i / 11; P.setXYZ(i, top.x - b.v.x * 0.12 * f * f + Math.sin(t * 1.6 + b.ph + f * 3) * 0.05 * f, top.y - f * L, top.z); }
+    P.needsUpdate = true;
+  });
+}
+function kickBalloons() { balloons.forEach((b, i) => { if (!b.v) return; b.v.y += 2.2 + Math.random() * 0.8; b.v.x += (Math.random() - .5) * 0.8; b.w += (Math.random() - .5) * 2.5; }); }
+// ---------- pháo hoa ----------
+const fwCols = ['#ffd27a', '#ffb3cc', '#ffffff', '#ffe9a8', '#ff9cc0'];
+function firework(x, y, z) {
+  const c = fwCols[Math.floor(Math.random() * fwCols.length)], c2 = fwCols[Math.floor(Math.random() * fwCols.length)];
+  const o = V(x, y, z);
+  for (let i = 0; i < 110; i++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.283, r = Math.sqrt(1 - u * u), sp = 2.6 + Math.random() * 0.6;
+    spawn(o, V(r * Math.cos(a) * sp, u * sp, r * Math.sin(a) * sp), 1.3 + Math.random() * 0.6, 0.9 + Math.random() * 0.6, i % 3 ? c : c2, 1); }
+}
+function celebrate(t) {
+  celebrateAt = t; kickBalloons();
+  for (let i = 0; i < 7; i++) setTimeout(() => firework((Math.random() - .5) * 3.4, 1.7 + Math.random() * 1.4, -3 - Math.random()), 200 + i * 420);
+  setTimeout(() => { cData.length = 0; burstConfetti(V(0, 1.4, 0)); }, 150);
+}
+// ---------- nhạc ----------
+let actx = null, gain = null, musicOn = true, musicReady = false, duck = 0.75;
+async function startMusic() {
+  if (actx) return;
+  actx = new (window.AudioContext || window.webkitAudioContext)(); gain = actx.createGain(); gain.gain.value = 0; gain.connect(actx.destination);
+  try { const buf = await actx.decodeAudioData(await (await fetch('nhac.mp3')).arrayBuffer());
+    const src = actx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(gain); src.start(); musicReady = true; } catch (e) { console.log('nhac', e); }
+}
+addEventListener('pointerdown', () => { startMusic(); if (actx && actx.state !== 'running') actx.resume(); }, { capture: true });
+$('snd').addEventListener('pointerdown', e => e.stopPropagation());
+$('snd').onclick = () => { musicOn = !musicOn; $('snd').classList.toggle('off', !musicOn); startMusic(); };
+function updateMusic(dt) {
+  if (!gain) return;
+  let target = musicOn ? duck : 0;
+  gain.gain.value += (target - gain.gain.value) * (1 - Math.exp(-2.5 * dt));
 }
 
 // ---------- vòng lặp ----------
@@ -760,7 +900,9 @@ function frame() {
   bloom.threshold = 0.9 + lightUp * 0.35;
   bokeh.forEach(b => { b.material.opacity = (0.1 + 0.07 * Math.sin(t * 0.7 + b.userData.ph)) * (1 + lightUp * 1.5); b.position.y += Math.sin(t * 0.3 + b.userData.ph) * 0.0015; });
 
-  if (popped) { updateCake(t); updateCandles(dt, t); }
+  if (popped) { updateCake(t); updateCandles(dt, t); updateBalloons(t, dt); }
+  duck = cphase === 'blow' ? 0.12 : (cphase === 'wish' || cphase === 'ask') ? 0.35 : cphase === 'done' && doneT > 0.6 ? 1 : cphase === 'done' ? 0 : 0.75;
+  updateMusic(dt);
   updateSmoke(dt, t);
   updateParts(dt); updateConfetti(dt, t);
   placeCamera();

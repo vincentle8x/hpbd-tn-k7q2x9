@@ -392,16 +392,34 @@ const rays = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 0.72, 3.4, 64, 1, t
 rays.position.y = BH - 0.1 + 1.7; hop.add(rays);
 
 // ---------- bố cục camera ----------
+// phát sáng có chọn lọc: chỉ lửa nến, kim tuyến, pháo hoa, ánh sáng trong hộp mới lóa
+const BL = 2, bloomLayer = new THREE.Layers(); bloomLayer.set(BL);
+const clampSh = { uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); if(c.r!=c.r||c.g!=c.g||c.b!=c.b||c.a!=c.a) c=vec4(0.,0.,0.,1.); gl_FragColor=min(c,vec4(4.)); }' };
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.5, 0.35, 0.05);
+const bloomComposer = new EffectComposer(renderer); bloomComposer.renderToScreen = false;
+bloomComposer.addPass(new RenderPass(scene, camera)); bloomComposer.addPass(new ShaderPass(clampSh)); bloomComposer.addPass(bloom);
+const mixPass = new ShaderPass(new THREE.ShaderMaterial({
+  uniforms: { baseTexture: { value: null }, bloomTexture: { value: bloomComposer.renderTarget2.texture } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'uniform sampler2D baseTexture; uniform sampler2D bloomTexture; varying vec2 vUv; void main(){ gl_FragColor=texture2D(baseTexture,vUv)+texture2D(bloomTexture,vUv); }' }), 'baseTexture');
+mixPass.needsSwap = true;
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-// chặn điểm ảnh lỗi (NaN) từ ảnh phản chiếu, kẻo bloom loang đen cả màn hình
-composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); if(c.r!=c.r||c.g!=c.g||c.b!=c.b||c.a!=c.a) c=vec4(0.,0.,0.,1.); gl_FragColor=min(c,vec4(4.)); }' }));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.5, 0.4, 0.9);
-composer.addPass(bloom); composer.addPass(new OutputPass());
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(new ShaderPass(clampSh)); composer.addPass(mixPass); composer.addPass(new OutputPass());
+const darkMat = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false }), saved = new Map();
+function renderAll(dt) {
+  scene.traverse(o => { if (bloomLayer.test(o.layers)) return;
+    if (o.isMesh) { saved.set(o, o.material); o.material = darkMat; } else if ((o.isPoints || o.isSprite || o.isLine) && o.visible) { saved.set(o, true); o.visible = false; } });
+  const bg = scene.background; scene.background = null;
+  bloomComposer.render(dt);
+  scene.background = bg;
+  saved.forEach((v, o) => { if (v === true) o.visible = true; else o.material = v; }); saved.clear();
+  composer.render(dt);
+}
+function markBloom() { scene.traverse(o => { if (o.material && (o.material === glowMat || o.material === rayMat || (typeof seamMat !== 'undefined' && o.material === seamMat))) o.layers.enable(BL); }); }
 function resize() {
   const w = innerWidth, h = innerHeight, a = w / h;
-  renderer.setSize(w, h); composer.setSize(w, h); bloom.setSize(w / 2, h / 2);
+  renderer.setSize(w, h); composer.setSize(w, h); bloomComposer.setSize(w, h);
   camera.aspect = a;
   const hf = 2 * Math.atan(1.8 / camDist);
   camera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hf / 2) / a)), 30, 72);
@@ -540,29 +558,78 @@ function popLid() {
 const cake = new THREE.Group(); cake.visible = false; scene.add(cake);
 const cakeIn = new THREE.Group(); cake.add(cakeIn);
 {
-  const pinkM = new THREE.MeshPhysicalMaterial({ color: '#ee8fac', roughness: 0.7, envMapIntensity: 0.35, sheen: 0.25, sheenColor: new THREE.Color('#ffd6e2'), sheenRoughness: 0.6 });
-  const creamM = new THREE.MeshPhysicalMaterial({ color: '#e6cbb6', roughness: 0.72, envMapIntensity: 0.32, sheen: 0.2, sheenColor: new THREE.Color('#fff0e0') });
-  const add = (g, m, y, x = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; cakeIn.add(o); return o; };
-  add(new THREE.CylinderGeometry(0.98, 0.98, 0.04, 64), gold, 0.02);
-  add(new THREE.CylinderGeometry(0.78, 0.8, 0.5, 64), pinkM, 0.29);
-  add(new THREE.CylinderGeometry(0.8, 0.8, 0.06, 64), creamM, 0.55);
-  const drip = (r, y, n, m, len) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, l = len * (0.5 + 0.5 * Math.abs(Math.sin(i * 2.7))); const d = add(new THREE.CapsuleGeometry(0.045, l, 4, 10), m, y - l / 2, Math.cos(a) * r, Math.sin(a) * r); } };
-  drip(0.795, 0.55, 26, creamM, 0.16);
-  for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2; const d = add(new THREE.SphereGeometry(0.075, 16, 12), creamM, 0.6, Math.cos(a) * 0.7, Math.sin(a) * 0.7); d.scale.y = 0.8; }
-  for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2; add(new THREE.SphereGeometry(0.05, 14, 10), creamM, 0.07, Math.cos(a) * 0.8, Math.sin(a) * 0.8); }
-  add(new THREE.CylinderGeometry(0.54, 0.55, 0.38, 64), creamM, 0.79);
-  add(new THREE.CylinderGeometry(0.555, 0.555, 0.05, 64), pinkM, 0.97);
-  drip(0.55, 0.97, 18, pinkM, 0.13);
-  for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, r = 0.6 + Math.random() * 0.16; add(new THREE.SphereGeometry(0.016, 8, 6), gold, 0.6, Math.cos(a) * r, Math.sin(a) * r); }
+  // vân kem phết dao: bump map nhiễu mịn
+  const bump = canvasTex(256, (g, S) => { const im = g.createImageData(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const v = 128 + 40 * Math.sin(x * 0.09 + Math.sin(y * 0.05) * 2.5) * Math.sin(y * 0.07) + (Math.random() - .5) * 26, i = (y * S + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+    g.putImageData(im, 0, 0); g.filter = 'blur(1.5px)'; g.drawImage(g.canvas, 0, 0); }, false);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.repeat.set(5, 2);
+  const cream = (c, r = 0.62) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, sheen: 0.6, sheenColor: new THREE.Color('#fff6f0'), sheenRoughness: 0.45, bumpMap: bump, bumpScale: 0.6, envMapIntensity: 0.45 });
+  const pinkBody = cream('#f0a6bd'), creamBody = cream('#f6e6d6');
+  const glazeW = new THREE.MeshPhysicalMaterial({ color: '#fff3e6', roughness: 0.28, clearcoat: 0.45, clearcoatRoughness: 0.3, sheen: 0.3, envMapIntensity: 0.5 });
+  const glazeP = new THREE.MeshPhysicalMaterial({ color: '#f593b3', roughness: 0.28, clearcoat: 0.45, clearcoatRoughness: 0.3, sheen: 0.3, envMapIntensity: 0.5 });
+  const pipeW = cream('#fff6ee', 0.55), pipeP = cream('#f7b6c9', 0.55);
+  const put = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; cakeIn.add(o); return o; };
+  // đĩa chân cao mạ vàng
+  const standPts = [[0, 0], [0.5, 0], [0.52, 0.015], [0.46, 0.04], [0.16, 0.07], [0.1, 0.12], [0.09, 0.2], [0.14, 0.235], [1.02, 0.245], [1.06, 0.265], [1.04, 0.28], [0, 0.28]].map(p => new THREE.Vector2(p[0], p[1]));
+  put(new THREE.LatheGeometry(standPts, 96), gold);
+  // tầng bánh: mép trên bo tròn, thân gợn vết dao
+  function tier(r, y0, h, mat) {
+    const pts = [new THREE.Vector2(0, y0)]; pts.push(new THREE.Vector2(r, y0));
+    for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; pts.push(new THREE.Vector2(r - 0.05 + Math.cos(a) * 0.05, y0 + h - 0.05 + Math.sin(a) * 0.05)); }
+    pts.push(new THREE.Vector2(0, y0 + h));
+    const g = new THREE.LatheGeometry(pts, 128), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), y = P.getY(i), rr = Math.hypot(x, z); if (rr < r - 0.06) continue;
+      const an = Math.atan2(z, x), k = 1 + (0.005 * Math.sin(an * 9 + y * 22) + 0.003 * Math.sin(an * 23 - y * 40)) / r; P.setX(i, x * k); P.setZ(i, z * k); }
+    g.computeVertexNormals(); put(g, mat); }
+  // lớp phủ chảy: mặt trên + dải giọt liền, đầu giọt phồng tròn
+  function glaze(r, top, mat, n, maxL, seed) {
+    const capPts = [new THREE.Vector2(0, top + 0.024)];
+    for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; capPts.push(new THREE.Vector2(r - 0.04 + Math.sin(a) * 0.055, top + 0.024 - (1 - Math.cos(a)) * 0.04)); }
+    put(new THREE.LatheGeometry(capPts, 128), mat);
+    const drips = []; let rnd = seed; const R = () => (rnd = (rnd * 9301 + 49297) % 233280) / 233280;
+    for (let i = 0; i < n; i++) drips.push({ c: (i + R() * 0.6) / n * Math.PI * 2, w: 0.05 + R() * 0.05, L: maxL * (0.35 + R() * 0.65) });
+    const L = an => { let v = 0.028; drips.forEach(d => { let da = Math.abs(((an - d.c + Math.PI * 3) % (Math.PI * 2)) - Math.PI); v = Math.max(v, d.L * Math.exp(-(da * da) / (2 * d.w * d.w * 0.35))); }); return v; };
+    const SEG = 360, ROW = 14, pos = [], idx = [];
+    for (let j = 0; j <= SEG; j++) { const an = j / SEG * Math.PI * 2, l = L(an);
+      for (let i = 0; i <= ROW; i++) { const v = i / ROW, rr = r + 0.014 + 0.004 * Math.sin(v * Math.PI); pos.push(Math.cos(an) * rr, top - 0.012 - v * l, Math.sin(an) * rr); } }
+    for (let j = 0; j < SEG; j++) for (let i = 0; i < ROW; i++) { const p = j * (ROW + 1) + i, q = p + ROW + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); put(g, mat);
+    drips.forEach(d => { if (d.L < 0.06) return; const bw = d.w * r * 0.42; const sph = put(new THREE.SphereGeometry(bw, 18, 12), mat, Math.cos(d.c) * (r + 0.016), top - 0.012 - d.L + bw * 0.5, Math.sin(d.c) * (r + 0.016)); sph.scale.set(1, 1.25, 0.7); sph.rotation.y = -d.c; });
+  }
+  // đui bắt kem hình sao
+  const star = (ro, ri) => { const sh = new THREE.Shape(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? ri : ro; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); } sh.closePath(); return sh; };
+  const rosetteGeo = (() => { const pts = []; for (let i = 0; i <= 48; i++) { const t = i / 48, a = t * Math.PI * 2 * 2.3, rr = 0.05 * (1 - t * 0.8); pts.push(V(Math.cos(a) * rr, 0.012 + t * 0.07, Math.sin(a) * rr)); }
+    return new THREE.ExtrudeGeometry(star(0.024, 0.016), { steps: 90, bevelEnabled: false, extrudePath: new THREE.CatmullRomCurve3(pts) }); })();
+  const border = (R, y, N, size, mat) => { const pts = []; for (let i = 0; i < 240; i++) { const a = i / 240 * Math.PI * 2, s = Math.abs(Math.sin(a * N / 2)); pts.push(V(Math.cos(a) * (R + 0.01 * s), y + 0.016 * s, Math.sin(a) * (R + 0.01 * s))); }
+    put(new THREE.ExtrudeGeometry(star(size, size * 0.66), { steps: 480, bevelEnabled: false, extrudePath: new THREE.CatmullRomCurve3(pts, true) }), mat); };
+  // tầng dưới
+  tier(0.8, 0.28, 0.5, pinkBody); glaze(0.8, 0.78, glazeW, 22, 0.2, 7); border(0.8, 0.3, 40, 0.026, pipeW);
+  // tầng trên
+  tier(0.54, 0.8, 0.36, creamBody); glaze(0.54, 1.16, glazeP, 16, 0.15, 3); border(0.545, 0.815, 30, 0.02, pipeP);
+  // bông kem + macaron xen kẽ trên gờ tầng dưới
+  const macCols = ['#f7b2c8', '#fde7d4', '#d9c3ec', '#f7b2c8', '#ffe3a6', '#fde7d4'];
+  for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2 + 0.17;
+    if (i % 3 === 1) { const mc = new THREE.MeshPhysicalMaterial({ color: macCols[(i / 3) | 0], roughness: 0.55, sheen: 0.5, sheenColor: new THREE.Color('#fff') });
+      const mac = new THREE.Group(); const sh1 = new THREE.Mesh(new THREE.SphereGeometry(0.075, 28, 14), mc); sh1.scale.y = 0.42; sh1.position.y = 0.026;
+      const sh2 = sh1.clone(); sh2.position.y = -0.026; const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.026, 28), pipeW);
+      mac.add(sh1, sh2, fill); mac.position.set(Math.cos(a) * 0.68, 0.86, Math.sin(a) * 0.68); mac.rotation.set(0, -a, 0); mac.rotateZ(1.25); cakeIn.add(mac);
+    } else { const r = put(rosetteGeo, i % 2 ? pipeW : pipeP, Math.cos(a) * 0.69, 0.8, Math.sin(a) * 0.69); r.rotation.y = a * 3; } }
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; const r = put(rosetteGeo, pipeW, Math.cos(a) * 0.47, 1.18, Math.sin(a) * 0.47); r.scale.setScalar(0.7); }
+  // ngọc trai vàng rắc
+  const pearl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.012, 10, 8), gold, 70); const M4 = new THREE.Matrix4();
+  for (let i = 0; i < 70; i++) { const a = Math.random() * Math.PI * 2, top = i < 45, r = top ? 0.58 + Math.random() * 0.17 : 0.1 + Math.random() * 0.3; M4.setPosition(Math.cos(a) * r, top ? 0.805 : 1.186, Math.sin(a) * r); pearl.setMatrixAt(i, M4); }
+  cakeIn.add(pearl);
+  // nến
   const stripe = canvasTex(64, (g, s2) => { g.fillStyle = '#fff6f2'; g.fillRect(0, 0, s2, s2); g.strokeStyle = '#ff9fbd'; g.lineWidth = 7; for (let k = -2; k < 5; k++) { g.beginPath(); g.moveTo(0, k * 16); g.lineTo(s2, k * 16 + 30); g.stroke(); } });
   stripe.wrapS = stripe.wrapT = THREE.RepeatWrapping; stripe.repeat.set(1, 2);
-  const candM = new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.5 });
+  const candM = new THREE.MeshPhysicalMaterial({ map: stripe, roughness: 0.45, sheen: 0.4 });
   const wickM = new THREE.MeshStandardMaterial({ color: '#3a2a20', roughness: 0.9 });
+  const candGeo = (() => { const pts = [new THREE.Vector2(0, 0), new THREE.Vector2(0.023, 0)]; for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; pts.push(new THREE.Vector2(0.023 - 0.008 + Math.cos(a) * 0.008, 0.25 + Math.sin(a) * 0.008)); } pts.push(new THREE.Vector2(0, 0.258)); return new THREE.LatheGeometry(pts, 20); })();
   window.__wicks = [];
   const ring = (n, r, off) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + off, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    add(new THREE.CylinderGeometry(0.022, 0.022, 0.26, 12), candM, 1.12, x, z);
-    add(new THREE.CylinderGeometry(0.005, 0.005, 0.04, 6), wickM, 1.27, x, z); window.__wicks.push(new THREE.Vector3(x, 1.29, z)); } };
-  ring(15, 0.43, 0); ring(8, 0.22, 0.2);
+    put(candGeo, candM, x, 1.18, z); put(new THREE.CylinderGeometry(0.005, 0.004, 0.04, 6), wickM, x, 1.455, z); window.__wicks.push(new THREE.Vector3(x, 1.475, z)); } };
+  ring(15, 0.36, 0); ring(8, 0.17, 0.2);
+  cakeIn.scale.setScalar(0.95);
 }
 const cakeShadow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, depthWrite: false, opacity: 0 }));
 cakeShadow.rotation.x = -Math.PI / 2; cakeShadow.position.y = 0.004; scene.add(cakeShadow);
@@ -581,7 +648,7 @@ function updateCake(t) {
   rayMat.uniforms.k.value *= 1 - slide; inner.intensity *= 1 - slide;
   const dim = ease((k - 2.6) / 1.6);
   key.intensity *= 1 - 0.45 * dim; key.color.set('#ffffff').lerp(new THREE.Color('#ffd9b0'), dim);
-  renderer.toneMappingExposure -= 0.12 * dim; bloom.threshold += 0.4 * dim; bloom.strength = 0.5 - 0.3 * dim;
+  renderer.toneMappingExposure -= 0.12 * dim;
   cakeShadow.material.opacity = 0.75 * ease((k - 1.6) / 1.4) * (0.4 + 0.6 * (1 - Math.min(1, cake.position.y / 1.8)));
   cakeShadow.scale.setScalar(sc * (1 + cake.position.y * 0.25));
   if (k > 3.7 && !cake.userData.landed) { cake.userData.landed = true; const o = V(0, 0.1, 0); for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28; spawn(o, V(Math.cos(a) * 1.6, 0.4 + Math.random() * 0.8, Math.sin(a) * 1.6), 0.8 + Math.random() * .5, 0.5 + Math.random() * .5, i % 2 ? '#ffe09a' : '#fff'); } }
@@ -897,7 +964,6 @@ function frame() {
   // đèn phòng sáng dần sau khi mở
   hemi.intensity = 0.25 + lightUp * 0.4; key.intensity = 42 + lightUp * 20; fill.intensity = 0;
   scene.fog.color.copy(BG).lerp(new THREE.Color('#2e1a28'), lightUp * 0.6); scene.background.copy(scene.fog.color); renderer.toneMappingExposure = 1.05 + lightUp * 0.12;
-  bloom.threshold = 0.9 + lightUp * 0.35;
   bokeh.forEach(b => { b.material.opacity = (0.1 + 0.07 * Math.sin(t * 0.7 + b.userData.ph)) * (1 + lightUp * 1.5); b.position.y += Math.sin(t * 0.3 + b.userData.ph) * 0.0015; });
 
   if (popped) { updateCake(t); updateCandles(dt, t); updateBalloons(t, dt); }
@@ -915,8 +981,8 @@ function frame() {
     const w = V(0, LIDTOP + 0.75, 0); hop.localToWorld(w); w.project(camera);
     bubbleEl.style.left = (w.x + 1) / 2 * innerWidth + 'px'; bubbleEl.style.top = (1 - w.y) / 2 * innerHeight + 'px';
   }
-  composer.render(dt);
-  if (first) { first = false; document.getElementById('load').remove(); setTimeout(() => { if (state === 'wait' && !everPulled) sayPull(); }, 3500); }
+  renderAll(dt);
+  if (first) { first = false; markBloom(); points.layers.enable(BL); flames.layers.enable(BL); document.getElementById('load').remove(); setTimeout(() => { if (state === 'wait' && !everPulled) sayPull(); }, 3500); }
 }
 renderer.setAnimationLoop(frame);
 window.__dbg = { scene, get cphase() { return cphase; }, blowHold: v => holding = v, get state() { return state; }, pullOff, startUntie, setYaw: v => { yaw = v; } };

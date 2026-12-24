@@ -124,7 +124,8 @@ const HOME_YAW = 0.42;
 const PULL_LEN = 1.45;                // kéo xa chừng này thì nơ tuột hẳn
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const MOBILE = matchMedia('(pointer: coarse)').matches || /iPhone|iPad|Android/i.test(navigator.userAgent);
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));   // điện thoại: chế độ nhẹ ngay từ đầu
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping;
 const EXPO = 0.9; renderer.toneMappingExposure = EXPO;
@@ -165,7 +166,7 @@ let camPitch = 0.36, camPitchVel = 0, camDist = 6.4;
 const hemi = new THREE.HemisphereLight('#ffe8f0', '#2a1420', 0.12); scene.add(hemi);
 const key = new THREE.SpotLight('#fff1e2', 30, 16, 1.05, 0.9, 1.6);
 key.position.set(-1.4, 6, 2.2); key.target.position.set(0, 0.6, 0);
-key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 6; key.shadow.bias = -0.0004;
+key.castShadow = true; key.shadow.mapSize.set(MOBILE ? 512 : 1024, MOBILE ? 512 : 1024); key.shadow.radius = 6; key.shadow.bias = -0.0004;
 key.shadow.camera.near = 2; key.shadow.camera.far = 12;
 scene.add(key, key.target);
 const fill = new THREE.PointLight('#ff9ec0', 0, 9, 1.6); fill.position.set(3, 1.8, 2.5); scene.add(fill);
@@ -497,12 +498,13 @@ const finish = new ShaderPass({ uniforms: { tDiffuse: { value: null }, t: { valu
 composer.addPass(finish);
 // chất lượng tự điều chỉnh suốt thiệp: tụt dưới 45 hình/giây thì hạ một bậc, không nâng lại
 const HQ = location.search.includes('hq');
-let qLast = 0, qAcc = 0, qN = 0, qLevel = 0, qGrace = 2, aoOn = true;
+let qLast = 0, qAcc = 0, qN = 0, qLevel = MOBILE ? 2 : 0, qGrace = 2, aoOn = !MOBILE;
+if (MOBILE) finish.uniforms.grain.value = 0;
 function applyQ() {
   if (qLevel >= 1) aoOn = false;
   if (qLevel >= 2) finish.uniforms.grain.value = 0;
-  if (qLevel === 3) { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); resize(); }
-  if (qLevel === 4) { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.2)); resize(); }
+  if (qLevel === 3) { renderer.setPixelRatio(Math.min(renderer.getPixelRatio(), MOBILE ? 1.25 : 1.5)); resize(); }
+  if (qLevel === 4) { renderer.setPixelRatio(Math.min(renderer.getPixelRatio(), 1.0)); resize(); }
 }
 function autoQuality() {
   const now = performance.now(), d = qLast ? Math.min((now - qLast) / 1000, 0.25) : 0; qLast = now;
